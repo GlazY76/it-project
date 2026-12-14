@@ -13,6 +13,7 @@ export function toBookDto(row, { categories = [], currency }) {
     id: row.ID,
     title: row.Name,
     author: row.Author,
+    subtitle: row.Subtitle ?? null,
     description: row.Description,
     isbn: row.Isbn,
     publisher: row.Publisher,

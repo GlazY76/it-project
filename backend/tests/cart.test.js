@@ -25,7 +25,13 @@ describe('cart', () => {
   test('starts empty', async () => {
     const res = await cart();
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ items: [], totalQuantity: 0, total: 0, currency: 'PLN' });
+    expect(res.body).toEqual({
+      items: [],
+      totalQuantity: 0,
+      total: 0,
+      deliveryFee: 14.99,
+      currency: 'PLN',
+    });
   });
 
   test('adds books and accumulates quantities', async () => {

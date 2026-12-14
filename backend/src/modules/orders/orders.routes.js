@@ -8,11 +8,15 @@ export function createOrdersRouter({ ordersService }, config) {
   const router = Router();
 
   router.post('/', validate({ body: checkoutBody }), (req, res) => {
-    const { name, address, paymentMethod } = req.validated.body;
+    const body = req.validated.body;
     const order = ordersService.checkout(req.user.id, {
-      name: name ?? req.user.name,
-      address,
-      paymentMethod,
+      name: body.name ?? req.user.name,
+      address: body.address,
+      street: body.street ?? null,
+      postalCode: body.postalCode ?? null,
+      city: body.city ?? null,
+      country: body.country ?? null,
+      paymentMethod: body.paymentMethod,
     });
     res.status(201).json(order);
   });

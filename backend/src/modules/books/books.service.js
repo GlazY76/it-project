@@ -19,6 +19,7 @@ const DEFAULT_ORDER = { title: 'asc', price: 'asc', year: 'desc', newest: 'desc'
 const WRITABLE_COLUMNS = {
   title: 'Name',
   author: 'Author',
+  subtitle: 'Subtitle',
   description: 'Description',
   isbn: 'Isbn',
   publisher: 'Publisher',
@@ -102,15 +103,17 @@ export function createBooksService(db, { currency }) {
       where.push(`(${conditions.join(' OR ')})`);
     }
 
-    for (const [type, slug] of [
+    // One slug, a comma-separated list, or several repeated params: any of them may match.
+    for (const [type, slugs] of [
       ['language', language],
       ['topic', topic],
     ]) {
-      if (!slug) continue;
+      if (!slugs?.length) continue;
+      const marks = slugs.map(() => '?').join(', ');
       where.push(`EXISTS (
         SELECT 1 FROM BookCategories bc JOIN Categories c ON c.ID = bc.CategoryId
-        WHERE bc.BookId = b.ID AND c.Type = ? AND c.Slug = ?)`);
-      params.push(type, slug);
+        WHERE bc.BookId = b.ID AND c.Type = ? AND c.Slug IN (${marks}))`);
+      params.push(type, ...slugs);
     }
 
     if (level) {

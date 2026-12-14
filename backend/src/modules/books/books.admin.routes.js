@@ -28,5 +28,9 @@ export function createBooksAdminRouter({ booksService, coversService }) {
     res.json(await coversService.replaceCover(req.validated.params.id, req.file));
   });
 
+  router.delete('/:id/cover', validate({ params: idParams }), async (req, res) => {
+    res.json(await coversService.removeCover(req.validated.params.id));
+  });
+
   return router;
 }

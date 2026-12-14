@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { paginationShape, searchSchema, slugSchema } from '../../utils/schemas.js';
+import { paginationShape, searchSchema, slugListSchema } from '../../utils/schemas.js';
 
 export const LEVELS = ['beginner', 'intermediate', 'advanced'];
 export const SORTS = ['title', 'price', 'year', 'newest'];
@@ -7,8 +7,8 @@ export const SORTS = ['title', 'price', 'year', 'newest'];
 export const listBooksQuery = z.object({
   ...paginationShape,
   q: searchSchema.optional(),
-  language: slugSchema.optional(),
-  topic: slugSchema.optional(),
+  language: slugListSchema.optional(),
+  topic: slugListSchema.optional(),
   level: z.enum(LEVELS).optional(),
   inStock: z
     .enum(['true', 'false'])
@@ -40,6 +40,7 @@ const isbnSchema = z
 const bookFields = {
   title: z.string().trim().min(1).max(200),
   author: z.string().trim().min(1).max(200),
+  subtitle: nullableText(300),
   description: nullableText(5000),
   isbn: isbnSchema.nullable(),
   publisher: nullableText(200),
@@ -55,6 +56,7 @@ export const createBookBody = z.object({
   title: bookFields.title,
   author: bookFields.author,
   price: bookFields.price,
+  subtitle: bookFields.subtitle.optional(),
   description: bookFields.description.optional(),
   isbn: bookFields.isbn.optional(),
   publisher: bookFields.publisher.optional(),

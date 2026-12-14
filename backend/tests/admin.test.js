@@ -44,6 +44,7 @@ describe('books', () => {
     author: 'Jon Bodner',
     price: 189.99,
     stock: 4,
+    subtitle: 'A practical tour of Go',
     isbn: '978-1-0981-3929-2',
     publisher: "O'Reilly Media",
     year: 2024,
@@ -56,6 +57,7 @@ describe('books', () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
       title: 'Learning Go',
+      subtitle: 'A practical tour of Go',
       price: 189.99,
       stock: 4,
       isbn: '9781098139292',
@@ -148,6 +150,27 @@ describe('covers', () => {
     expect(fs.existsSync(uploadedFile(second.body.coverUrl))).toBe(true);
     // The previous upload is no longer used, so it is removed
     expect(fs.existsSync(uploadedFile(first.body.coverUrl))).toBe(false);
+  });
+
+  test('removes an uploaded cover and keeps the original catalog file', async () => {
+    const uploaded = await asAdmin('post', '/api/admin/books/21/cover').attach(
+      'cover',
+      PNG,
+      'cover.png',
+    );
+    expect(uploaded.status).toBe(200);
+    const file = uploadedFile(uploaded.body.coverUrl);
+
+    const removed = await asAdmin('delete', '/api/admin/books/21/cover');
+    expect(removed.status).toBe(200);
+    expect(removed.body.coverUrl).toBeNull();
+    expect(fs.existsSync(file)).toBe(false);
+
+    const original = path.join(ctx.dataDir, 'pictures', 'dracula.jpg');
+    const cleared = await asAdmin('delete', '/api/admin/books/3/cover');
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.coverUrl).toBeNull();
+    expect(fs.existsSync(original)).toBe(true);
   });
 
   test('never deletes an original cover when it is replaced', async () => {
@@ -250,7 +273,14 @@ describe('orders', () => {
     const res = await asAdmin('get', '/api/admin/orders?status=delivered&limit=50');
     expect(res.status).toBe(200);
     expect(res.body.total).toBe(16);
-    expect(res.body.items[0]).toMatchObject({ user: null, createdAt: null, status: 'delivered' });
+    expect(res.body.counts).toEqual({ pendingPayment: 0, readyToShip: 0, totalOrders: 16 });
+    expect(res.body.items[0]).toMatchObject({
+      user: null,
+      createdAt: null,
+      status: 'delivered',
+      paymentState: 'paid',
+      activity: [],
+    });
     expect(res.body.items[0].items).toHaveLength(1);
   });
 

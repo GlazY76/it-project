@@ -13,7 +13,7 @@ describe('infrastructure', () => {
   test('GET /api/health reports the schema version', async () => {
     const res = await request(ctx.app).get('/api/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok', schemaVersion: 6 });
+    expect(res.body).toEqual({ status: 'ok', schemaVersion: 7 });
   });
 
   test('covers are served as static files that other origins may display', async () => {
@@ -47,9 +47,13 @@ describe('infrastructure', () => {
     expect(res.body.error.code).toBe('INVALID_JSON');
   });
 
-  test('CORS allows the configured frontend origin', async () => {
-    const res = await request(ctx.app).get('/api/health').set('Origin', 'http://localhost:5173');
-    expect(res.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+  test('CORS allows the Vite dev origins', async () => {
+    const local = await request(ctx.app).get('/api/health').set('Origin', 'http://localhost:5173');
+    expect(local.headers['access-control-allow-origin']).toBe('http://localhost:5173');
+    const loopback = await request(ctx.app)
+      .get('/api/health')
+      .set('Origin', 'http://127.0.0.1:5173');
+    expect(loopback.headers['access-control-allow-origin']).toBe('http://127.0.0.1:5173');
   });
 
   test('API documentation is available', async () => {

@@ -444,7 +444,7 @@ All paths start with `/api`, except the cover images under `/pictures`.
 | GET    | `/api/admin/orders`            | admin | All orders                                              | FR-11        |
 | GET    | `/api/admin/orders/:id`        | admin | Order details with customer                             | FR-11        |
 | PATCH  | `/api/admin/orders/:id/status` | admin | Change order status                                     | FR-11        |
-| GET    | `/api/health`                  | –     | Service status `{ "status": "ok", "schemaVersion": 6 }` | –            |
+| GET    | `/api/health`                  | –     | Service status `{ "status": "ok", "schemaVersion": 7 }` | –            |
 
 ### 8.1 Catalog
 
@@ -455,8 +455,8 @@ All paths start with `/api`, except the cover images under `/pictures`.
 | `page`          | integer ≥ 1                            | `1`                                           |                                                                                                                                              |
 | `limit`         | 1–50                                   | `12`                                          |                                                                                                                                              |
 | `q`             | text                                   | –                                             | Searches title, author and ISBN. Ignores case and accents: `bronte` finds "Brontë", `alice's` finds "Alice’s"; ISBNs with or without hyphens |
-| `language`      | category slug                          | –                                             | e.g. `javascript`, `python`                                                                                                                  |
-| `topic`         | category slug                          | –                                             | e.g. `data-science`, `classic-literature`                                                                                                    |
+| `language`      | one slug, a comma-separated list, or the param repeated | – | `javascript` still works. `javascript,python` and `language=javascript&language=python` match either language |
+| `topic`         | one slug, a comma-separated list, or the param repeated | – | same shape as `language` |
 | `level`         | `beginner`, `intermediate`, `advanced` | –                                             | Classic novels have no level                                                                                                                 |
 | `inStock`       | `true`, `false`                        | –                                             |                                                                                                                                              |
 | `sort`          | `title`, `price`, `year`, `newest`     | `title`                                       | `year` = publication year (unknown years last), `newest` = recently added to the store                                                       |
@@ -894,3 +894,20 @@ Price formatting example: `new Intl.NumberFormat('en', { style: 'currency', curr
 - [ ] Never render `description` as HTML.
 - [ ] Do not set `Content-Type` when sending `FormData` (cover upload).
 - [ ] Use `GET /api/auth/me` on start-up to restore the session from a stored token.
+
+## 12. Storefront extensions
+
+These fields were added so the screens can show what the mockups draw. A single old value still works:
+`GET /api/books?language=javascript` and `POST /api/orders` with only `address`.
+
+| Topic | Contract |
+| ----- | -------- |
+| Delivery | `DELIVERY_FEE` is **14.99 PLN**. Cart `total` is the books only and also returns `deliveryFee`. An order's `total` includes the fee. `subtotal` is the books. |
+| Address | Checkout accepts `street`, `postalCode`, `city`, `country` (all four) **or** the old `address` string. The response always has `address`, plus the four fields (`null` on old orders). |
+| Paid / unpaid | `paymentState` is derived, not stored: `unpaid` (card + pending), `paid` (card no longer pending, or cash on delivery that is delivered), `due_on_delivery` (cash not delivered yet), `cancelled`. After `POST /orders/:id/pay` the status is `paid`. |
+| Subtitle | `Book.subtitle` is a short promise under the title, or `null`. |
+| Cover | `DELETE /api/admin/books/:id/cover` clears `coverUrl`. Uploaded files are deleted. The original pictures in `data/pictures/` are kept. |
+| Admin counters | `GET /api/admin/orders` adds `counts`: `pendingPayment` (status `pending`), `readyToShip` (status `paid`), `totalOrders` (every order). The counters ignore the list filters. |
+| Activity | `activity` is `[{ at, type: "placed" }]` from `createdAt`, or `[]` when the date is unknown. |
+| Order number | The API `id` stays an integer. The UI shows `#FL-` plus that id, with no zero-padding. |
+| CORS | Default origins are `http://localhost:5173` and `http://127.0.0.1:5173`. |

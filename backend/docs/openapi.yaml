@@ -47,7 +47,7 @@ paths:
                 type: object
                 properties:
                   status: { type: string, example: ok }
-                  schemaVersion: { type: integer, example: 6 }
+                  schemaVersion: { type: integer, example: 7 }
 
   /books:
     get:
@@ -62,12 +62,27 @@ paths:
           schema: { type: string, maxLength: 100 }
         - name: language
           in: query
-          description: Slug of a language category, e.g. `javascript`
-          schema: { type: string }
+          style: form
+          explode: true
+          description: |
+            One language slug (`javascript`), a comma-separated list (`javascript,python`),
+            or the parameter repeated (`language=javascript&language=python`). A book matches
+            when it has any of the given languages.
+          schema:
+            oneOf:
+              - { type: string }
+              - { type: array, items: { type: string } }
         - name: topic
           in: query
-          description: Slug of a topic category, e.g. `data-science`
-          schema: { type: string }
+          style: form
+          explode: true
+          description: |
+            One topic slug, a comma-separated list, or the parameter repeated.
+            A book matches when it has any of the given topics.
+          schema:
+            oneOf:
+              - { type: string }
+              - { type: array, items: { type: string } }
         - name: level
           in: query
           schema: { $ref: '#/components/schemas/Level' }
@@ -343,10 +358,18 @@ paths:
           application/json:
             schema:
               type: object
-              required: [address]
+              description: |
+                Send either `address` (5–300 characters) or the four fields `street`,
+                `postalCode`, `city` and `country`. When the four fields are sent, the API
+                stores them and also writes a single `address` string. The order total
+                includes the standard delivery fee of 14.99 PLN.
               properties:
                 name: { type: string, description: Recipient; defaults to the user's name }
                 address: { type: string, minLength: 5, example: 'ul. Długa 8, 80-827 Gdańsk' }
+                street: { type: string, example: 'ul. Marszałkowska 28, apt. 12' }
+                postalCode: { type: string, example: '00-576' }
+                city: { type: string, example: Warsaw }
+                country: { type: string, example: Poland }
                 paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
       responses:
         '201':
@@ -506,6 +529,20 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Admin - Books]
+      summary: Remove the cover (uploaded files are deleted; original catalog pictures are kept)
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: The book with `coverUrl` set to null
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Book' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/categories:
     post:
@@ -761,6 +798,12 @@ components:
         id: { type: integer, example: 17 }
         title: { type: string, example: Eloquent JavaScript }
         author: { type: string, example: Marijn Haverbeke }
+        subtitle:
+          {
+            type: string,
+            nullable: true,
+            description: Short promise shown under the title. Null when the book has none.,
+          }
         description: { type: string, nullable: true }
         isbn: { type: string, nullable: true, example: '9781718504103' }
         publisher: { type: string, nullable: true, example: No Starch Press }
@@ -792,6 +835,7 @@ components:
       properties:
         title: { type: string, example: Learning Go }
         author: { type: string, example: Jon Bodner }
+        subtitle: { type: string, nullable: true }
         price: { type: number, example: 189.99 }
         stock: { type: integer, minimum: 0, default: 0 }
         description: { type: string, nullable: true }
@@ -849,7 +893,8 @@ components:
               quantity: { type: integer, example: 2 }
               lineTotal: { type: number, example: 339.98 }
         totalQuantity: { type: integer, example: 2 }
-        total: { type: number, example: 339.98 }
+        total: { type: number, example: 339.98, description: Books only. Delivery is added at checkout. }
+        deliveryFee: { type: number, example: 14.99, description: Standard delivery fee in PLN }
         currency: { type: string, example: PLN }
 
     OrderItem:
@@ -869,10 +914,31 @@ components:
         id: { type: integer, example: 17 }
         status: { $ref: '#/components/schemas/OrderStatus' }
         paymentMethod: { $ref: '#/components/schemas/PaymentMethod' }
+        paymentState:
+          type: string
+          enum: [unpaid, paid, due_on_delivery, cancelled]
+          description: |
+            Derived from `status` and `paymentMethod`. Not stored.
+            `unpaid` is a pending card order, `due_on_delivery` is cash on delivery that is not
+            delivered yet, `paid` is a settled card order or a delivered cash order.
         name: { type: string, description: Recipient }
         address: { type: string }
-        total: { type: number }
+        street: { type: string, nullable: true }
+        postalCode: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        country: { type: string, nullable: true }
+        subtotal: { type: number, description: Books only }
+        deliveryFee: { type: number, example: 14.99 }
+        total: { type: number, description: Books plus delivery }
         currency: { type: string, example: PLN }
+        activity:
+          type: array
+          description: Only the placement time is known. Later status changes have no timestamp.
+          items:
+            type: object
+            properties:
+              at: { type: string, format: date-time }
+              type: { type: string, enum: [placed] }
         createdAt:
           {
             type: string,
@@ -914,6 +980,16 @@ components:
             items:
               type: array
               items: { $ref: '#/components/schemas/AdminOrder' }
+            counts:
+              type: object
+              description: |
+                Shop-wide counters, not affected by the list filters.
+                `pendingPayment` is every order still `pending`.
+                `readyToShip` is every order with status `paid`.
+              properties:
+                pendingPayment: { type: integer }
+                readyToShip: { type: integer }
+                totalOrders: { type: integer }
 
     PageInfo:
       type: object

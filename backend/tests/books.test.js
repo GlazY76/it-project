@@ -89,6 +89,28 @@ describe('GET /api/books', () => {
     expect(inStock.body.total).toBe(23);
   });
 
+  test('filters by several languages or topics at once', async () => {
+    const repeated = await request(ctx.app).get(
+      '/api/books?language=javascript&language=python&limit=50',
+    );
+    expect(repeated.status).toBe(200);
+    expect(repeated.body.total).toBe(7);
+
+    const commas = await request(ctx.app).get('/api/books?language=javascript,python&limit=50');
+    expect(commas.body.total).toBe(7);
+    expect(commas.body.items.map((book) => book.id).sort()).toEqual(
+      repeated.body.items.map((book) => book.id).sort(),
+    );
+
+    const topics = await request(ctx.app).get(
+      '/api/books?topic=data-science,version-control&limit=50',
+    );
+    expect(topics.body.total).toBe(2);
+
+    const stillOne = await request(ctx.app).get('/api/books?language=javascript');
+    expect(stillOne.body.total).toBe(4);
+  });
+
   test('rejects unknown filter values', async () => {
     const res = await request(ctx.app).get('/api/books?level=expert&sort=random');
     expect(res.status).toBe(400);

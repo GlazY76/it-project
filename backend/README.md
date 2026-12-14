@@ -49,7 +49,7 @@ applies the migrations (see [Database](#database)).
 | `DB_PATH`        | `<DATA_DIR>/shop.db`    | Optional: a different database file                            |
 | `JWT_SECRET`     | – (required)            | Secret used to sign login tokens                               |
 | `JWT_EXPIRES_IN` | `7d`                    | Token lifetime                                                 |
-| `CORS_ORIGIN`    | `http://localhost:5173` | Allowed frontend origins, comma-separated                      |
+| `CORS_ORIGIN`    | `http://localhost:5173,http://127.0.0.1:5173` | Allowed frontend origins, comma-separated |
 | `CURRENCY`       | `PLN`                   | Currency code returned with prices                             |
 | `MOCK_PAYMENTS`  | `true`                  | Enables `POST /api/orders/:id/pay` (test-mode card payment)    |
 
@@ -67,6 +67,7 @@ are never removed. `PRAGMA user_version` stores the number of the last applied m
 | `004_seed_catalog`  | Prices, stock, edition details and categories for the 24 original books        |
 | `005_cart`          | `CartItems`                                                                    |
 | `006_order_details` | `Orders.UserId, Status, PaymentMethod, TotalCents, CreatedAt` and `OrderItems` |
+| `007_storefront`    | `Books.Subtitle`, structured address, delivery fee of 14.99 PLN inside `TotalCents` |
 
 Good to know:
 
@@ -128,6 +129,31 @@ curl -X POST localhost:3000/api/orders -H "Authorization: Bearer $TOKEN" \
 `pending → paid | shipped | cancelled`, `paid → shipped | cancelled`, `shipped → delivered`.
 Cancelling (by an admin, or by the customer while the order is pending) puts the books back in stock.
 
+## Run the frontend and the backend together
+
+The React app lives in `../frontend`. Start the API first, then Vite. The dev server proxies
+`/api` and `/pictures` to port 3000, and CORS allows `http://localhost:5173` and
+`http://127.0.0.1:5173`.
+
+```bash
+# Terminal 1 — API
+cd backend
+npm install
+cp .env.example .env        # set JWT_SECRET
+npm run dev                 # http://localhost:3000/api
+
+# Terminal 2 — storefront
+cd frontend
+npm install
+npm run dev                 # http://localhost:5173
+```
+
+Create an administrator (admin screens) from `backend/`:
+
+```bash
+npm run create-admin -- --email admin@codeshelf.local --password 'admin-password'
+```
+
 ## Frontend integration (Vite)
 
 Proxy the API and the covers so that the React app can use relative URLs:
@@ -164,7 +190,7 @@ scripts/               migrate, reset-db, create-admin
 ## Testing
 
 ```bash
-npm test                # 86 tests, about 2 seconds
+npm test                # 89 tests, about 2 seconds
 npm run test:coverage
 ```
 

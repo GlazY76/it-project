@@ -1,6 +1,6 @@
 import { transaction } from '../../db/transaction.js';
 import { badRequest, conflict, notFound } from '../../utils/http-error.js';
-import { fromCents } from '../../utils/money.js';
+import { DELIVERY_FEE, fromCents } from '../../utils/money.js';
 import { toBookSummaryDto } from '../books/books.mapper.js';
 
 export const MAX_ITEM_QUANTITY = 99;
@@ -31,6 +31,7 @@ export function createCartService(db, { currency }) {
       })),
       totalQuantity: rows.reduce((sum, row) => sum + row.Quantity, 0),
       total: fromCents(totalCents),
+      deliveryFee: DELIVERY_FEE,
       currency,
     };
   }

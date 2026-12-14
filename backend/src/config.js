@@ -24,7 +24,7 @@ export function createConfig(env = process.env) {
       expiresIn: env.JWT_EXPIRES_IN || '7d',
     },
     bcryptRounds: nodeEnv === 'test' ? 4 : 10,
-    corsOrigins: (env.CORS_ORIGIN || 'http://localhost:5173')
+    corsOrigins: (env.CORS_ORIGIN || 'http://localhost:5173,http://127.0.0.1:5173')
       .split(',')
       .map((origin) => origin.trim())
       .filter(Boolean),

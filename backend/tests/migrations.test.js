@@ -48,6 +48,7 @@ test('an empty database gets the original data and all migrations', async () => 
   expect(
     count(db, "SELECT count(*) AS n FROM Orders WHERE Status = 'delivered' AND TotalCents > 0"),
   ).toBe(16);
+  expect(count(db, 'SELECT count(*) AS n FROM Orders WHERE DeliveryCents = 1499')).toBe(16);
   db.close();
 });
 

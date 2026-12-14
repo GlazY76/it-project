@@ -1,6 +1,6 @@
 import { transaction } from '../../db/transaction.js';
 import { badRequest, conflict, notFound } from '../../utils/http-error.js';
-import { fromCents } from '../../utils/money.js';
+import { DELIVERY_FEE_CENTS, fromCents } from '../../utils/money.js';
 import { pageResult, toLimitOffset } from '../../utils/pagination.js';
 import { escapeLike, toIsoTimestamp } from '../../utils/sql.js';
 import { toCoverUrl } from '../books/books.mapper.js';
@@ -21,6 +21,16 @@ const ORDER_SELECT = `
 
 const orderNotFound = () => notFound('Order not found', 'ORDER_NOT_FOUND');
 
+/**
+ * Paid / unpaid is not a stored flag. Card orders are unpaid only while they are still pending;
+ * cash-on-delivery stays due until the order is delivered. Cancelled orders no longer have a bill.
+ */
+export function paymentStateOf(status, paymentMethod) {
+  if (status === 'cancelled') return 'cancelled';
+  if (paymentMethod === 'cod') return status === 'delivered' ? 'paid' : 'due_on_delivery';
+  return status === 'pending' ? 'unpaid' : 'paid';
+}
+
 export function createOrdersService(db, { currency }) {
   const selectCart = db.prepare(`
     SELECT ci.BookId, ci.Quantity, b.Name, b.PriceCents, b.Stock
@@ -29,8 +39,11 @@ export function createOrdersService(db, { currency }) {
     WHERE ci.UserId = ?
     ORDER BY ci.rowid`);
   const insertOrder = db.prepare(`
-    INSERT INTO Orders (Address, Name, BookId, UserId, Status, PaymentMethod, TotalCents, CreatedAt)
-    VALUES (?, ?, ?, ?, 'pending', ?, ?, CURRENT_TIMESTAMP)
+    INSERT INTO Orders (
+      Address, Name, BookId, UserId, Status, PaymentMethod, TotalCents, DeliveryCents,
+      Street, PostalCode, City, Country, CreatedAt
+    )
+    VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     RETURNING ID`);
   const insertItem = db.prepare(
     'INSERT INTO OrderItems (OrderId, BookId, Quantity, UnitPriceCents) VALUES (?, ?, ?, ?)',
@@ -55,6 +68,12 @@ export function createOrdersService(db, { currency }) {
     ORDER BY o.CreatedAt DESC NULLS LAST, o.ID DESC
     LIMIT ? OFFSET ?`);
   const updateStatus = db.prepare('UPDATE Orders SET Status = ? WHERE ID = ?');
+  const countStatuses = db.prepare(`
+    SELECT
+      count(*) AS totalOrders,
+      coalesce(sum(CASE WHEN Status = 'pending' THEN 1 ELSE 0 END), 0) AS pendingPayment,
+      coalesce(sum(CASE WHEN Status = 'paid' THEN 1 ELSE 0 END), 0) AS readyToShip
+    FROM Orders`);
 
   function toItemDto(item) {
     return {
@@ -80,11 +99,20 @@ export function createOrdersService(db, { currency }) {
       id: row.ID,
       status: row.Status,
       paymentMethod: row.PaymentMethod,
+      paymentState: paymentStateOf(row.Status, row.PaymentMethod),
       name: row.Name,
       address: row.Address,
+      street: row.Street ?? null,
+      postalCode: row.PostalCode ?? null,
+      city: row.City ?? null,
+      country: row.Country ?? null,
+      subtotal: fromCents(row.TotalCents - row.DeliveryCents),
+      deliveryFee: fromCents(row.DeliveryCents),
       total: fromCents(row.TotalCents),
       currency,
       createdAt: toIsoTimestamp(row.CreatedAt),
+      // Only the placement time is stored. Later status changes have no timestamp of their own.
+      activity: row.CreatedAt ? [{ at: toIsoTimestamp(row.CreatedAt), type: 'placed' }] : [],
       items: items.get(row.ID),
       ...(includeUser && {
         user: row.UserId ? { id: row.UserId, name: row.UserName, email: row.UserEmail } : null,
@@ -109,7 +137,7 @@ export function createOrdersService(db, { currency }) {
    * Turns the user's cart into an order (FR-07) in one transaction: checks stock, stores the
    * order with a price snapshot, takes the books out of stock and empties the cart.
    */
-  function checkout(userId, { name, address, paymentMethod }) {
+  function checkout(userId, { name, address, street, postalCode, city, country, paymentMethod }) {
     const orderId = transaction(db, () => {
       const lines = selectCart.all(userId);
       if (lines.length === 0) throw badRequest('CART_EMPTY', 'Your cart is empty');
@@ -130,7 +158,8 @@ export function createOrdersService(db, { currency }) {
         );
       }
 
-      const totalCents = lines.reduce((sum, line) => sum + line.PriceCents * line.Quantity, 0);
+      const booksCents = lines.reduce((sum, line) => sum + line.PriceCents * line.Quantity, 0);
+      const totalCents = booksCents + DELIVERY_FEE_CENTS;
       // Orders.BookId comes from the original schema (NOT NULL): it stores the first book
       const { ID } = insertOrder.get(
         address,
@@ -139,6 +168,11 @@ export function createOrdersService(db, { currency }) {
         userId,
         paymentMethod,
         totalCents,
+        DELIVERY_FEE_CENTS,
+        street ?? null,
+        postalCode ?? null,
+        city ?? null,
+        country ?? null,
       );
       for (const line of lines) {
         insertItem.run(ID, line.BookId, line.Quantity, line.PriceCents);
@@ -220,7 +254,15 @@ export function createOrdersService(db, { currency }) {
         `${ORDER_SELECT} ${whereSql} ORDER BY o.CreatedAt DESC NULLS LAST, o.ID DESC LIMIT ? OFFSET ?`,
       )
       .all(...params, limit, offset);
-    return pageResult(toDtos(rows, { includeUser: true }), { page, limit, total });
+    const counts = countStatuses.get();
+    return {
+      ...pageResult(toDtos(rows, { includeUser: true }), { page, limit, total }),
+      counts: {
+        pendingPayment: Number(counts.pendingPayment),
+        readyToShip: Number(counts.readyToShip),
+        totalOrders: Number(counts.totalOrders),
+      },
+    };
   }
 
   function getById(orderId) {

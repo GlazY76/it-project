@@ -20,6 +20,21 @@ export const slugSchema = z
   .max(80)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, digits and hyphens');
 
+/**
+ * Catalog filters that accept one slug, a comma-separated list, or the query param repeated.
+ * An empty value is treated as "no filter".
+ */
+export const slugListSchema = z
+  .union([z.string(), z.array(z.string())])
+  .transform((value) => {
+    const parts = (Array.isArray(value) ? value : [value])
+      .flatMap((item) => item.split(','))
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean);
+    return parts.length > 0 ? parts : undefined;
+  })
+  .pipe(z.array(slugSchema).max(20).optional());
+
 export const searchSchema = z.string().trim().max(100);
 
 export const nameSchema = z.string().trim().min(2).max(100);

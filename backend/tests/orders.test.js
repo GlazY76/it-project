@@ -39,7 +39,10 @@ describe('checkout', () => {
       paymentMethod: 'cod',
       name: 'Piotr Nowak',
       address: 'ul. Długa 8, 80-827 Gdańsk',
-      total: 339.97,
+      subtotal: 339.97,
+      deliveryFee: 14.99,
+      total: 354.96,
+      paymentState: 'due_on_delivery',
       currency: 'PLN',
     });
     expect(res.body.createdAt).not.toBeNull();
@@ -67,7 +70,8 @@ describe('checkout', () => {
 
     const res = await request(ctx.app).get(`/api/orders/${order.id}`).set(customer.auth);
     expect(res.body.items[0].unitPrice).toBe(24.99);
-    expect(res.body.total).toBe(24.99);
+    expect(res.body.subtotal).toBe(24.99);
+    expect(res.body.total).toBe(39.98);
   });
 
   test('uses the recipient name from the request when given', async () => {
@@ -167,6 +171,7 @@ describe('cancel and pay', () => {
     const paid = await request(ctx.app).post(`/api/orders/${order.id}/pay`).set(customer.auth);
     expect(paid.status).toBe(200);
     expect(paid.body.status).toBe('paid');
+    expect(paid.body.paymentState).toBe('paid');
 
     const twice = await request(ctx.app).post(`/api/orders/${order.id}/pay`).set(customer.auth);
     expect(twice.body.error.code).toBe('ORDER_NOT_PAYABLE');
@@ -179,6 +184,36 @@ describe('cancel and pay', () => {
     const res = await request(ctx.app).post(`/api/orders/${order.id}/pay`).set(customer.auth);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('PAYMENT_NOT_REQUIRED');
+  });
+});
+
+describe('structured address', () => {
+  test('stores the four address fields and keeps a single address string', async () => {
+    const customer = await ctx.registerCustomer();
+    await fillCart(customer, [{ bookId: 2 }]);
+    const res = await placeOrder(customer, {
+      name: 'Alex Morgan',
+      street: 'ul. Marszałkowska 28, apt. 12',
+      postalCode: '00-576',
+      city: 'Warsaw',
+      country: 'Poland',
+      paymentMethod: 'card',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      name: 'Alex Morgan',
+      street: 'ul. Marszałkowska 28, apt. 12',
+      postalCode: '00-576',
+      city: 'Warsaw',
+      country: 'Poland',
+      address: 'ul. Marszałkowska 28, apt. 12, 00-576 Warsaw, Poland',
+      paymentMethod: 'card',
+      paymentState: 'unpaid',
+      status: 'pending',
+      deliveryFee: 14.99,
+    });
+    expect(res.body.activity).toEqual([{ at: res.body.createdAt, type: 'placed' }]);
+    expect(res.body.total).toBe(Math.round((res.body.subtotal + 14.99) * 100) / 100);
   });
 });
 

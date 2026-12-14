@@ -66,5 +66,12 @@ export function createCoversService({ booksService, config }) {
     return booksService.getById(bookId);
   }
 
-  return { replaceCover, removeIfUnused };
+  /** Clears the cover. Uploaded files are deleted; the original catalog pictures are kept. */
+  async function removeCover(bookId) {
+    const previous = booksService.setCoverPath(bookId, null);
+    await removeIfUnused(previous);
+    return booksService.getById(bookId);
+  }
+
+  return { replaceCover, removeCover, removeIfUnused };
 }
